@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">MarketApp</string>
+    <string name="home">Главная</string>
+    <string name="cart">Корзина</string>
+    <string name="profile">Профиль</string>
+    <string name="favorites">Избранное</string>
+</resources>
