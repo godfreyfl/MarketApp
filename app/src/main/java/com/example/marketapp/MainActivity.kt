@@ -20,9 +20,12 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.example.marketapp.ui.theme.cart.CartScreen
+import com.example.marketapp.ui.theme.categories.CategoriesScreen
 import com.example.marketapp.ui.theme.home.HomeScreen
 import com.example.marketapp.ui.theme.navigation.Screen
+import com.example.marketapp.ui.theme.orders.OrdersScreen
 import com.example.marketapp.ui.theme.profile.ProfileScreen
+import com.example.marketapp.ui.theme.wishlist.WishlistScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,6 +56,15 @@ fun MarketplaceApp() {
             }
             composable(Screen.Profile.route) {
                 ProfileScreen(navController)
+            }
+            composable(Screen.Favourites.route) {
+                WishlistScreen(navController)
+            }
+            composable("categories") {
+                CategoriesScreen(navController)
+            }
+            composable("orders") {
+                OrdersScreen(navController)
             }
         }
     }
