@@ -13,11 +13,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.example.marketapp.ui.theme.Pink80
 import com.example.marketapp.R
-import androidx.compose.ui.text.font.FontWeight
 
 @Composable
 fun ProfileScreen(navController: NavController) {
@@ -48,7 +48,8 @@ fun ProfileScreen(navController: NavController) {
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .background(Color.White, shape = RoundedCornerShape(16.dp))
+                        .background(Color.White, shape = RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_user),
@@ -94,6 +95,17 @@ fun ProfileScreen(navController: NavController) {
                 text = "Информация",
                 onClick = { /* navigate to info */ }
             )
+
+            Spacer(modifier = Modifier.weight(1f)) // Отступ для прижатия кнопки к низу
+
+            // Кнопка выхода
+            LogoutButton(
+                onClick = {
+                    // Здесь будет логика выхода (очистка токена и т.д.)
+                    // Для примера — переход на экран логина:
+                    // navController.navigate("login") { popUpTo(0) }
+                }
+            )
         }
     }
 }
@@ -114,8 +126,40 @@ fun CategoryButton(text: String, onClick: () -> Unit) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold  // Жирное начертание
-
+            fontWeight = FontWeight.Bold
         )
+    }
+}
+
+@Composable
+fun LogoutButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.LightGray.copy(alpha = 0.3f), // Светло-серый фон
+            contentColor = Color.Gray // Серый текст
+        ),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_logout), // Или используйте системную иконку
+                contentDescription = "Выход",
+                tint = Color.Gray,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "Выйти из аккаунта",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+        }
     }
 }
