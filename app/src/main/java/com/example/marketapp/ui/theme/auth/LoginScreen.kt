@@ -19,7 +19,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.example.marketapp.ui.theme.Pink80
-import com.example.marketapp.ui.theme.navigation.Screen  // ДОБАВЬТЕ ЭТОТ ИМПОРТ!
 
 @Composable
 fun LoginScreen(navController: NavController) {

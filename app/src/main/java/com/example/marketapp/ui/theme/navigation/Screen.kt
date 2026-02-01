@@ -1,5 +1,4 @@
-package com.example.marketapp.ui.theme.navigation
-
+// Screen.kt
 sealed class Screen(val route: String) {
     object Home : Screen("home")
     object Cart : Screen("cart")
