@@ -3,6 +3,8 @@ package com.example.marketapp.ui.theme.home
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -29,12 +32,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.example.marketapp.R
+import com.example.marketapp.UserSession
+import com.example.marketapp.models.CartAddRequest
+import com.example.marketapp.models.FavoriteAddRequest
+import com.example.marketapp.network.RetrofitClient
 import com.example.marketapp.ui.theme.Pink80
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
@@ -70,6 +76,10 @@ val productService = retrofit.create(ProductService::class.java)
 fun HomeScreen(navController: NavController) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
+
+    // В начале HomeScreen
+    var favorites by remember { mutableStateOf(setOf<Int>()) }
+    var cartItems by remember { mutableStateOf(setOf<Int>()) }
 
     // Задание 2: Сохранение текста при повороте экрана
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -130,10 +140,11 @@ fun HomeScreen(navController: NavController) {
         modifier = Modifier
             .fillMaxSize()
             .background(White)
-            .clickable {
-                focusManager.clearFocus()
-                showHistory = false
-            }
+        // ИСПРАВЛЕНО: Убрано автоматическое скрытие истории при клике на фон
+        // .clickable {
+        //     focusManager.clearFocus()
+        //     showHistory = false
+        // }
     ) {
         // Шапка с поиском и меню
         Box(
@@ -163,7 +174,9 @@ fun HomeScreen(navController: NavController) {
                         .height(40.dp)
                         .background(White, shape = RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp)
+                        // ИСПРАВЛЕНО: Клик по полю показывает/скрывает историю
                         .clickable {
+                            // Показываем историю только если она не пустая
                             if (searchHistory.isNotEmpty()) {
                                 showHistory = !showHistory
                             }
@@ -190,7 +203,10 @@ fun HomeScreen(navController: NavController) {
                             value = searchQuery,
                             onValueChange = { newText ->
                                 searchQuery = newText
-                                showHistory = false // Скрываем историю при вводе
+                                // ИСПРАВЛЕНО: Скрываем историю ТОЛЬКО при вводе нового текста
+                                if (newText.isNotEmpty()) {
+                                    showHistory = false
+                                }
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -223,6 +239,10 @@ fun HomeScreen(navController: NavController) {
                                     focusManager.clearFocus()
                                     handler.removeCallbacks(searchRunnable)
                                     handler.post(searchRunnable) // Загружаем все товары
+                                    // ИСПРАВЛЕНО: Показываем историю после очистки
+                                    if (searchHistory.isNotEmpty()) {
+                                        showHistory = true
+                                    }
                                 },
                                 modifier = Modifier.size(20.dp)
                             ) {
@@ -260,6 +280,7 @@ fun HomeScreen(navController: NavController) {
         }
 
         // История поиска (Задание 2)
+        // ИСПРАВЛЕНО: Показываем историю ТОЛЬКО когда поле поиска активно и не пустое ИЛИ когда пользователь явно открыл историю
         if (showHistory && searchHistory.isNotEmpty()) {
             Box(
                 modifier = Modifier
@@ -294,6 +315,7 @@ fun HomeScreen(navController: NavController) {
                                 onClick = {
                                     clearSearchHistory(context)
                                     searchHistory.clear()
+                                    showHistory = false // Скрываем историю после очистки
                                 }
                             ) {
                                 Text(
@@ -316,10 +338,10 @@ fun HomeScreen(navController: NavController) {
                                         .fillMaxWidth()
                                         .clickable {
                                             searchQuery = query
-                                            showHistory = false
-                                            // Выполняем поиск сразу
+                                            showHistory = false // Скрываем историю после выбора
+                                            // Выполняем поиск сразу БЕЗ задержки
                                             handler.removeCallbacks(searchRunnable)
-                                            handler.postDelayed(searchRunnable, 0)
+                                            handler.post(searchRunnable) // ← БЕЗ задержки!
                                         },
                                     headlineContent = {
                                         Text(
@@ -347,6 +369,11 @@ fun HomeScreen(navController: NavController) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(16.dp)
+                // ИСПРАВЛЕНО: Добавлен клик по фону для скрытия истории и снятия фокуса
+                .clickable {
+                    focusManager.clearFocus()
+                    showHistory = false
+                }
         ) {
             when {
                 isLoading -> {
@@ -428,7 +455,6 @@ fun HomeScreen(navController: NavController) {
                 }
 
                 else -> {
-                    // Сетка товаров
                     LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
                         modifier = Modifier.fillMaxSize(),
@@ -439,7 +465,94 @@ fun HomeScreen(navController: NavController) {
                             ProductCard(
                                 price = "${product.price} ₽",
                                 title = product.title,
-                                height = 180.dp
+                                height = 240.dp, // Увеличена высота карточки
+                                onAddToCart = {
+                                    val userEmail = UserSession.getCurrentEmail(context)
+                                    if (userEmail == null) {
+                                        Toast.makeText(context, "Email не сохранён! Войдите заново", Toast.LENGTH_SHORT).show()
+                                        return@ProductCard
+                                    }
+
+                                    Log.d("HomeScreen", "Добавляем в корзину: товар=${product.id}, email=$userEmail")
+
+                                    cartItems = if (cartItems.contains(product.id)) {
+                                        cartItems - product.id
+                                    } else {
+                                        cartItems + product.id
+                                    }
+
+                                    val request = CartAddRequest(
+                                        userEmail = userEmail,
+                                        productId = product.id,
+                                        quantity = 1
+                                    )
+
+                                    RetrofitClient.cartService.addToCart(request).enqueue(object : retrofit2.Callback<Void> {
+                                        override fun onResponse(call: retrofit2.Call<Void>, response: retrofit2.Response<Void>) {
+                                            Log.d("HomeScreen", "Ответ сервера корзины: ${response.code()}")
+                                            if (!response.isSuccessful) {
+                                                cartItems = if (cartItems.contains(product.id)) {
+                                                    cartItems - product.id
+                                                } else {
+                                                    cartItems + product.id
+                                                }
+                                                Toast.makeText(context, "Ошибка ${response.code()}", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Toast.makeText(context, "Добавлено в корзину", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        override fun onFailure(call: retrofit2.Call<Void>, t: Throwable) {
+                                            Log.e("HomeScreen", "Ошибка сети корзины: ${t.message}")
+                                            cartItems = if (cartItems.contains(product.id)) {
+                                                cartItems - product.id
+                                            } else {
+                                                cartItems + product.id
+                                            }
+                                            Toast.makeText(context, "Нет подключения: ${t.message}", Toast.LENGTH_SHORT).show()
+                                        }
+                                    })
+                                },
+                                onAddToFavorites = {
+                                    val userEmail = UserSession.getCurrentEmail(context)
+                                    if (userEmail == null) {
+                                        Toast.makeText(context, "Сначала войдите в аккаунт", Toast.LENGTH_SHORT).show()
+                                        return@ProductCard
+                                    }
+
+                                    favorites = if (favorites.contains(product.id)) {
+                                        favorites - product.id
+                                    } else {
+                                        favorites + product.id
+                                    }
+
+                                    val request = FavoriteAddRequest(
+                                        userEmail = userEmail,
+                                        productId = product.id
+                                    )
+
+                                    RetrofitClient.favoriteService.addToFavorites(request).enqueue(object : retrofit2.Callback<Void> {
+                                        override fun onResponse(call: retrofit2.Call<Void>, response: retrofit2.Response<Void>) {
+                                            if (!response.isSuccessful) {
+                                                favorites = if (favorites.contains(product.id)) {
+                                                    favorites - product.id
+                                                } else {
+                                                    favorites + product.id
+                                                }
+                                                Toast.makeText(context, "Ошибка добавления в избранное", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                        override fun onFailure(call: retrofit2.Call<Void>, t: Throwable) {
+                                            favorites = if (favorites.contains(product.id)) {
+                                                favorites - product.id
+                                            } else {
+                                                favorites + product.id
+                                            }
+                                            Toast.makeText(context, "Нет подключения к серверу", Toast.LENGTH_SHORT).show()
+                                        }
+                                    })
+                                },
+                                isFavorite = favorites.contains(product.id),
+                                isInCart = cartItems.contains(product.id)
                             )
                         }
                     }
@@ -453,41 +566,98 @@ fun HomeScreen(navController: NavController) {
 fun ProductCard(
     price: String,
     title: String,
-    height: androidx.compose.ui.unit.Dp
+    height: Dp,
+    onAddToCart: () -> Unit = {},
+    onAddToFavorites: () -> Unit = {},
+    isFavorite: Boolean = false,
+    isInCart: Boolean = false
 ) {
     Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         modifier = Modifier
             .fillMaxWidth()
             .height(height)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp)
-        ) {
-            Box(
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(80.dp)
-                    .background(Color.LightGray)
-                    .clip(RoundedCornerShape(4.dp))
-            )
+                    .fillMaxSize()
+                    .padding(12.dp)
+            ) {
+                // Кнопки в правом верхнем углу
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // Кнопка "Избранное"
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(if (isFavorite) Color.Red.copy(alpha = 0.1f) else Color.Transparent)
+                            .clickable { onAddToFavorites() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (isFavorite) R.drawable.ic_heart else R.drawable.ic_heart
+                            ),
+                            contentDescription = if (isFavorite) "В избранном" else "В избранное",
+                            tint = if (isFavorite) Color.Red else Color.Gray,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
 
-            Spacer(modifier = Modifier.height(8.dp))
+                    // Кнопка "Корзина"
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(if (isInCart) Pink80.copy(alpha = 0.1f) else Color.Transparent)
+                            .clickable { onAddToCart() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                id = if (isInCart) R.drawable.ic_cart else R.drawable.ic_cart
+                            ),
+                            contentDescription = if (isInCart) "В корзине" else "В корзину",
+                            tint = if (isInCart) Pink80 else Color.Gray,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
 
-            Text(
-                text = price,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Bold,
-                color = Pink80
-            )
+                // ИСПРАВЛЕНО: Увеличена высота изображения и добавлено отступ
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(120.dp) // Увеличено с 80.dp до 120.dp
+                        .background(Color.LightGray.copy(alpha = 0.7f))
+                        .clip(RoundedCornerShape(8.dp))
+                )
 
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+                Spacer(modifier = Modifier.height(12.dp)) // Увеличено с 8.dp до 12.dp
+
+                // ИСПРАВЛЕНО: Использован более компактный стиль для цены
+                Text(
+                    text = if (price.isEmpty()) "0.00 ₽" else price,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Pink80
+                )
+
+                // ИСПРАВЛЕНО: Увеличена высота текста и добавлена обрезка
+                Text(
+                    text = if (title.isEmpty()) "Название товара" else title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -521,7 +691,7 @@ fun clearSearchHistory(context: Context) {
     prefs.edit().remove("history").apply()
 }
 
-// Функция загрузки всех товаров
+// Функция загрузки всех товаров — БЕЗ ЗАДЕРЖКИ!
 private fun loadAllProducts(
     onLoading: (Boolean) -> Unit,
     onSuccess: (List<Product>) -> Unit,
@@ -529,27 +699,34 @@ private fun loadAllProducts(
 ) {
     onLoading(true)
 
-    kotlinx.coroutines.MainScope().launch {
-        delay(800)
+    val call = productService.getAllProducts()
 
-        val call = productService.getAllProducts()
+    call.enqueue(object : Callback<List<Product>> {
+        override fun onResponse(call: Call<List<Product>>, response: Response<List<Product>>) {
+            onLoading(false)
+            if (response.isSuccessful) {
+                val products = response.body() ?: emptyList()
 
-        call.enqueue(object : Callback<List<Product>> {
-            override fun onResponse(call: Call<List<Product>>, response: Response<List<Product>>) {
-                onLoading(false)
-                if (response.isSuccessful) {
-                    onSuccess(response.body() ?: emptyList())
+                if (products.isEmpty()) {
+                    Log.e("HomeScreen", "Получен пустой список товаров")
                 } else {
-                    onError(Exception("Ошибка сервера: ${response.code()}"))
+                    Log.d("HomeScreen", "Получено ${products.size} товаров")
+                    Log.d("HomeScreen", "Первый товар: ${products[0].title}")
                 }
-            }
 
-            override fun onFailure(call: Call<List<Product>>, t: Throwable) {
-                onLoading(false)
-                onError(Exception("Нет подключения к интернету"))
+                onSuccess(products)
+            } else {
+                Log.e("HomeScreen", "Ошибка сервера: ${response.code()}")
+                onError(Exception("Ошибка сервера: ${response.code()}"))
             }
-        })
-    }
+        }
+
+        override fun onFailure(call: Call<List<Product>>, t: Throwable) {
+            onLoading(false)
+            Log.e("HomeScreen", "Ошибка сети: ${t.message}")
+            onError(Exception("Нет подключения к интернету: ${t.message}"))
+        }
+    })
 }
 
 // Функция поиска (для демонстрации — локальная фильтрация)

@@ -1,5 +1,6 @@
 package com.example.marketapp.ui.theme.auth
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Color.Companion.White
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -18,14 +20,25 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.example.marketapp.models.LoginRequest
+import com.example.marketapp.models.AuthResponse
+import com.example.marketapp.network.RetrofitClient
 import com.example.marketapp.ui.theme.Pink80
+import retrofit2.Call
+import retrofit2.Callback
+import retrofit2.Response
 
 @Composable
 fun LoginScreen(navController: NavController) {
+    val context = LocalContext.current
+    val authService = RetrofitClient.authService
+
     // Состояния для полей ввода
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -63,11 +76,11 @@ fun LoginScreen(navController: NavController) {
         ) {
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Поле телефона/email
+            // Поле email (только email, без телефона)
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
-                label = { Text("Телефон или email") },
+                label = { Text("Email") },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
@@ -95,6 +108,25 @@ fun LoginScreen(navController: NavController) {
                 shape = RoundedCornerShape(16.dp)
             )
 
+            // Сообщение об ошибке
+            if (errorMessage.isNotEmpty()) {
+                Text(
+                    text = errorMessage,
+                    color = Color.Red,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+            }
+
+            // ProgressBar при загрузке
+            if (isLoading) {
+                CircularProgressIndicator(
+                    color = Pink80,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .padding(vertical = 16.dp)
+                )
+            }
+
             // Кнопка "Забыли пароль?"
             Text(
                 text = "Забыли пароль?",
@@ -107,20 +139,47 @@ fun LoginScreen(navController: NavController) {
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // Кнопка входа — ИСПРАВЛЕНО: добавлен переход на главную страницу
+            // Кнопка входа — С ПОДКЛЮЧЕНИЕМ К СЕРВЕРУ
             Button(
                 onClick = {
-                    // Здесь можно добавить валидацию полей в будущем
-                    // Например: if (email.isNotEmpty() && password.length >= 6) { ... }
-
-                    // Переход на главную страницу
-                    navController.navigate("home") {
-                        popUpTo(navController.graph.startDestinationId) {
-                            inclusive = true
-                        }
-                        launchSingleTop = true
+                    if (email.isEmpty() || password.isEmpty()) {
+                        errorMessage = "Заполните все поля"
+                        return@Button
                     }
+
+                    isLoading = true
+                    errorMessage = ""
+
+                    val loginCall = authService.login(LoginRequest(email, password))
+                    loginCall.enqueue(object : Callback<AuthResponse> {
+                        override fun onResponse(call: Call<AuthResponse>, response: Response<AuthResponse>) {
+                            isLoading = false
+                            if (response.isSuccessful) {
+                                val token = response.body()?.token
+                                if (token != null) {
+                                    // СОХРАНЯЕМ И ТОКЕН, И EMAIL!
+                                    val prefs = context.getSharedPreferences("auth", Context.MODE_PRIVATE)
+                                    prefs.edit()
+                                        .putString("token", token)
+                                        .putString("email", email) // ← ОБЯЗАТЕЛЬНО!
+                                        .apply()
+
+                                    navController.navigate("home") {
+                                        popUpTo("login") { inclusive = true }
+                                    }
+                                }
+                            } else {
+                                errorMessage = "Неверные данные"
+                            }
+                        }
+
+                        override fun onFailure(call: Call<AuthResponse>, t: Throwable) {
+                            isLoading = false
+                            errorMessage = "Ошибка сети"
+                        }
+                    })
                 },
+                enabled = !isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
@@ -130,11 +189,19 @@ fun LoginScreen(navController: NavController) {
                 ),
                 shape = RoundedCornerShape(24.dp)
             ) {
-                Text(
-                    text = "Войти",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        color = White,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(20.dp)
+                    )
+                } else {
+                    Text(
+                        text = "Войти",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
 
             // Текст "Нет аккаунта?"

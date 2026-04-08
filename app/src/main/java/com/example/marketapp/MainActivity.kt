@@ -3,7 +3,14 @@ package com.example.marketapp
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -11,9 +18,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -26,8 +37,12 @@ import com.example.marketapp.ui.theme.orders.OrdersScreen
 import com.example.marketapp.ui.theme.profile.ProfileScreen
 import com.example.marketapp.ui.theme.wishlist.WishlistScreen
 import com.example.marketapp.R
+import com.example.marketapp.models.CartItemDto
+import com.example.marketapp.ui.theme.Pink80
 import com.example.marketapp.ui.theme.auth.LoginScreen
 import com.example.marketapp.ui.theme.auth.RegisterScreen
+import com.example.marketapp.ui.theme.home.Product
+import com.example.marketapp.ui.theme.orders.OrderConfirmationScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,6 +82,40 @@ fun MarketplaceApp() {
             composable("orders") { OrdersScreen(navController) }
             composable("login") { LoginScreen(navController) }
             composable("register") { RegisterScreen(navController) }
+            composable("order_confirmation") {
+                // Получаем данные из СОХРАНЁННОГО состояния ПРЕДЫДУЩЕГО экрана (корзины)
+                val cartItems = remember {
+                    navController.previousBackStackEntry?.savedStateHandle
+                        ?.get<List<CartItemDto>>("cart_items") ?: emptyList()
+                }
+
+                val allProducts = remember {
+                    navController.previousBackStackEntry?.savedStateHandle
+                        ?.get<List<Product>>("all_products") ?: null
+                }
+
+                // Защита от пустой корзины (на случай прямого перехода по ссылке)
+                if (cartItems.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("Корзина пуста", color = Color.Gray)
+                            Spacer(modifier = Modifier.height(16.dp))
+                            Button(
+                                onClick = { navController.popBackStack() },
+                                colors = ButtonDefaults.buttonColors(containerColor = Pink80)
+                            ) {
+                                Text("Вернуться в корзину")
+                            }
+                        }
+                    }
+                } else {
+                    OrderConfirmationScreen(
+                        navController = navController,
+                        cartItems = cartItems,
+                        allProducts = allProducts
+                    )
+                }
+            }
         }
     }
 }
